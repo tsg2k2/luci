@@ -16,6 +16,7 @@
 				"file": [ "exec" ],
 				"iwinfo": [ "assoclist", "countrylist", "freqlist", "txpowerlist" ],
 				"luci": [ "getSwconfigFeatures", "getSwconfigPortState" ],
+				"luci.phydiag": [ "stats", "temperature" ],
 				"network.device": [ "status" ]
 			},
 			"uci": [ "dhcp", "firewall", "luci", "network", "wireless", "system" ]
@@ -30,7 +31,8 @@
 			"ubus": {
 				"file": [ "exec" ],
 				"hostapd.*": [ "del_client" ],
-				"iwinfo": [ "scan" ]
+				"iwinfo": [ "scan" ],
+				"luci.phydiag": [ "cable_test" ]
 			},
 			"uci": [ "dhcp", "firewall", "luci", "network", "wireless" ]
 		}
