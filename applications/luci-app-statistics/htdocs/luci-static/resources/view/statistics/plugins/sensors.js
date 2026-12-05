@@ -48,6 +48,10 @@ return baseclass.extend({
 
 		o = s.option(form.Flag, 'IgnoreSelected', _('Monitor all except specified'));
 		o.depends('enable', '1');
+
+		o = s.option(form.Flag, 'UseLabels', _('Name sensors by their label'),
+			_('Needed when two chips report the same name, such as the two radios of one Wi-Fi SoC. Changing it starts new graphs.'));
+		o.depends('enable', '1');
 	},
 
 	configSummary(section) {

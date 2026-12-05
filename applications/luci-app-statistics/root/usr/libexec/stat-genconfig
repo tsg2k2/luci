@@ -13,7 +13,7 @@ You may obtain a copy of the License at
 
 'use strict';
 
-import { lsdir, open } from 'fs';
+import { access, lsdir, open } from 'fs';
 import { cursor } from 'uci';
 
 const uci = cursor();
@@ -270,11 +270,21 @@ function config_mqtt(c) {
 	return str;
 }
 
+const plugin_so_dir = sections.collectd?.PluginDir ?? '/usr/lib/collectd';
+
 function section(plugin) {
 	let config = sections[`collectd_${plugin}`] ?? sections.collectd;
 
 	if (config && (plugin == 'collectd' || config.enable == '1')) {
 		let params;
+
+		/* collectd refuses the whole config when one LoadPlugin fails, so
+		 * an enabled plugin that is not installed would stop every graph */
+		if (plugin != 'collectd' && !access(`${plugin_so_dir}/${plugin}.so`)) {
+			system([ 'logger', '-t', 'luci_statistics', '-p', 'daemon.warn',
+				`collectd plugin "${plugin}" is enabled but not installed, leaving it out` ]);
+			return;
+		}
 
 		if (type(plugins[plugin]) == 'function')
 			params = plugins[plugin](config);
