@@ -228,7 +228,9 @@ function updatePortStatus(node, dev) {
 	dom.content(node, [
 		E('img', {
 			'class': 'middle',
-			'src': L.resource('icons/port_%s.svg').format(carrier ? 'up' : 'down')
+			/* a coax port (MoCA) is not an RJ45 jack */
+			'src': L.resource('icons/port_%s%s.svg').format(
+				dev.getPortType() == 'bnc' ? 'coax_' : '', carrier ? 'up' : 'down')
 		}),
 		'\x0a', desc
 	]);
