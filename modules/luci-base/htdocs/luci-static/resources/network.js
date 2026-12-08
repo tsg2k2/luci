@@ -3241,6 +3241,19 @@ Device = baseclass.extend(/** @lends LuCI.network.Device.prototype */ {
 	},
 
 	/**
+	 * Get the connector type of the network device as its driver reports
+	 * it through ethtool.
+	 *
+	 * @returns {null|string}
+	 * Returns `tp`, `aui`, `mii`, `fibre`, `bnc` (coax) or `da`, or `null`
+	 * when the driver does not say.
+	 */
+	getPortType() {
+		const link = this._devstate('link');
+		return (link != null ? link.port || null : null);
+	},
+
+	/**
 	 * Get the current link speed of the network device if available.
 	 *
 	 * @returns {number|null}

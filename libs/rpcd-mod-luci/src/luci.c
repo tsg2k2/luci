@@ -35,6 +35,9 @@
 #include <netinet/ether.h>
 #include <linux/rtnetlink.h>
 #include <linux/if_packet.h>
+#include <linux/ethtool.h>
+#include <linux/sockios.h>
+#include <sys/ioctl.h>
 
 #include <netlink/msg.h>
 #include <netlink/attr.h>
@@ -906,6 +909,38 @@ lease_fetch(struct reply_context *rctx, int family,
 }
 
 
+/* the connector the driver reports through ethtool: an RJ45 jack, coax, ... */
+static const char *
+rpc_luci_port_type(const char *name)
+{
+	struct ethtool_cmd ecmd = { .cmd = ETHTOOL_GSET };
+	struct ifreq ifr = { };
+	int sock, rv;
+
+	sock = socket(AF_INET, SOCK_DGRAM, 0);
+
+	if (sock < 0)
+		return NULL;
+
+	strncpy(ifr.ifr_name, name, sizeof(ifr.ifr_name) - 1);
+	ifr.ifr_data = (void *)&ecmd;
+	rv = ioctl(sock, SIOCETHTOOL, &ifr);
+	close(sock);
+
+	if (rv < 0)
+		return NULL;
+
+	switch (ecmd.port) {
+	case PORT_TP:    return "tp";
+	case PORT_AUI:   return "aui";
+	case PORT_MII:   return "mii";
+	case PORT_FIBRE: return "fibre";
+	case PORT_BNC:   return "bnc";
+	case PORT_DA:    return "da";
+	default:         return NULL;
+	}
+}
+
 static void
 rpc_luci_parse_network_device_sys(const char *name, struct ifaddrs *ifaddr)
 {
@@ -1100,6 +1135,10 @@ rpc_luci_parse_network_device_sys(const char *name, struct ifaddrs *ifaddr)
 	p = readstr("/sys/class/net/%s/duplex", name);
 	if (*p)
 		blobmsg_add_string(&blob, "duplex", p);
+
+	p = (char *)rpc_luci_port_type(name);
+	if (p)
+		blobmsg_add_string(&blob, "port", p);
 
 	n = atoi(readstr("/sys/class/net/%s/carrier", name));
 	blobmsg_add_u8(&blob, "carrier", n == 1);
