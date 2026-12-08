@@ -484,6 +484,10 @@ return baseclass.extend({
 				portIcon = carrier ? 'up' : 'down';
 			}
 
+			/* a coax port (MoCA) is not an RJ45 jack */
+			if (port.netdev.getPortType() == 'bnc')
+				portIcon = carrier ? 'coax_up' : 'coax_down';
+
 			const statsContent = [
 				'\u25b2\u202f%1024.1mB'.format(port.netdev.getTXBytes()),
 				E('br'),
