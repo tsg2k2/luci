@@ -306,12 +306,6 @@ var status = baseclass.extend({
 				]);
 			}
 
-			var btn_gap = E("span", {}, "&#160;&#160;");
-			var btn_gap_long = E(
-				"span",
-				{},
-				"&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;"
-			);
 			var btn_start = E(
 				"button",
 				{
@@ -432,15 +426,14 @@ var status = baseclass.extend({
 				{ class: "cbi-value-title", for: pkg.Name + "-buttons" },
 				_("Service Control")
 			);
-			var buttonsText = E("output", { id: pkg.Name + "-buttons" }, [
+			var buttonsText = E("output", {
+				id: pkg.Name + "-buttons",
+				style: "display:flex; flex-wrap:wrap; gap:.5em",
+			}, [
 				btn_start,
-				btn_gap,
 				btn_action,
-				btn_gap,
 				btn_stop,
-				btn_gap_long,
 				btn_enable,
-				btn_gap,
 				btn_disable,
 			]);
 			var buttonsField = E("div", { class: "cbi-value-field" }, buttonsText);

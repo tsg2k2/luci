@@ -622,12 +622,6 @@ var status = baseclass.extend({
 				]);
 			}
 
-			var btn_gap = E("span", {}, "&#160;&#160;");
-			var btn_gap_long = E(
-				"span",
-				{},
-				"&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;",
-			);
 
 			var btn_start = E(
 				"button",
@@ -816,18 +810,20 @@ var status = baseclass.extend({
 			);
 			var buttonsTextItems = [
 				btn_start,
-				btn_gap,
 				btn_action_dl,
-				btn_gap,
 				btn_action_pause,
-				btn_gap,
 				btn_stop,
-				btn_gap_long,
 				btn_enable,
-				btn_gap,
 				btn_disable,
 			];
-			var buttonsText = E("output", { id: pkg.Name + "-buttons" }, buttonsTextItems);
+			var buttonsText = E(
+				"output",
+				{
+					id: pkg.Name + "-buttons",
+					style: "display:flex; flex-wrap:wrap; gap:.5em",
+				},
+				buttonsTextItems,
+			);
 			var buttonsField = E("div", { class: "cbi-value-field" }, buttonsText);
 			if (reply.status.version) {
 				buttonsDiv = E("div", { class: "cbi-value" }, [
