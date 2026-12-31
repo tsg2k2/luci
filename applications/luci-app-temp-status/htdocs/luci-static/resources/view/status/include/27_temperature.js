@@ -393,13 +393,13 @@ return baseclass.extend({
 		return E('div', { 'class': 'cbi-section' }, [
 			E('div', { 'id': 'temp-status-buttons-wrapper' }, [
 				E('button', {
-					'class': 'btn cbi-button',
+					'class': 'btn cbi-button cbi-button-neutral',
 					'click': ev => { ev.preventDefault(); this.switchView(); },
 				}, _('Switch view')),
 				' ',
 				E('button', {
 					'id'   : 'temp-status-unhide-all',
-					'class': 'btn cbi-button',
+					'class': 'btn cbi-button cbi-button-neutral',
 					'style': `display:${(this.hiddenItems.size > 0) ? 'inline-block' : 'none'}`,
 					'click': ev => { ev.preventDefault(); this.unhideAllItems(); },
 				}, [
