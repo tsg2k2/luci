@@ -46,14 +46,14 @@ return baseclass.extend({
 					E("tr", { class: "tr" }, [
 						E(
 							"td",
-							{ class: "td" },
+							{ class: "td", "data-title": _("Status") },
 							(pkg.statusTable && pkg.statusTable[status.status]) || _("Unknown")
 						),
-						E("td", { class: "td" }, status.version || _("-")),
-						E("td", { class: "td" }, status.dns || _("-")),
-						E("td", { class: "td" }, status.entries != null ? String(status.entries) : _("-")),
-						E("td", { class: "td" }, cacheText),
-						E("td", { class: "td" }, forceDnsText),
+						E("td", { class: "td", "data-title": _("Version") }, status.version || _("-")),
+						E("td", { class: "td", "data-title": _("DNS Service") }, status.dns || _("-")),
+						E("td", { class: "td", "data-title": _("Blocked Domains") }, status.entries != null ? String(status.entries) : _("-")),
+						E("td", { class: "td", "data-title": _("Cache") }, cacheText),
+						E("td", { class: "td", "data-title": _("Force DNS Ports") }, forceDnsText),
 					]),
 				]
 			);
