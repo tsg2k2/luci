@@ -495,6 +495,16 @@ return baseclass.extend({
 			}
 		}
 
+		/* a line one port has is left blank on the others, to keep the boxes aligned */
+		const anyClients = known_ports.some(port => clients[port.device]);
+		const descrs = {};
+
+		for (let s of uci.sections('network', 'device'))
+			if (s.name && s.description && known_ports.some(port => port.device == s.name))
+				descrs[s.name] = s.description;
+
+		const anyDescr = Object.keys(descrs).length > 0;
+
 		known_ports.sort(function(a, b) {
 			return L.naturalCompare(a.device, b.device);
 		});
@@ -534,15 +544,14 @@ return baseclass.extend({
 
 			statsContent.push(E('span', { 'class': 'cbi-tooltip' }, formatStats(port.netdev, pse)));
 
-			const devSect = uci.sections('network', 'device').find(s => s.name === port.device);
-			const portDesc = devSect ? devSect.description : null;
+			const portDesc = descrs[port.device];
 
 			const ifaceboxChildren = [
 				E('div', { 'class': 'ifacebox-head', 'style': 'font-weight:bold' }, [ port.netdev.getName() ])
 			];
 
-			if (portDesc)
-				ifaceboxChildren.push(E('div', { 'class': 'ifacebox-head ifacebox-descr', 'title': portDesc }, [ portDesc ]));
+			if (anyDescr)
+				ifaceboxChildren.push(E('div', { 'class': 'ifacebox-head ifacebox-descr', 'title': portDesc }, [ portDesc || '\u00a0' ]));
 
 			ifaceboxChildren.push(
 				E('div', { 'class': 'ifacebox-body' }, [
@@ -561,7 +570,8 @@ return baseclass.extend({
 				]),
 				E('div', { 'class': 'ifacebox-body' }, [
 					E('div', { 'class': 'cbi-tooltip-container', 'style': 'text-align:left;font-size:80%' }, statsContent),
-					clients[port.device] ? renderClients(clients[port.device], hosts) : ''
+					clients[port.device] ? renderClients(clients[port.device], hosts)
+						: anyClients ? E('div', { 'style': 'font-size:80%' }, '\u00a0') : ''
 				])
 			);
 
