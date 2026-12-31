@@ -59,7 +59,10 @@ document.head.append(E('style', {'type': 'text/css'},
 	line-height: 1.5;
 }
 #temp-status-buttons-wrapper {
-	padding: 0 var(--section-inset, 0);
+	display: flex;
+	flex-wrap: wrap;
+	gap: .5em;
+	padding: 1em var(--section-inset, 0) 0;
 	margin-bottom: 1em;
 }
 `));
