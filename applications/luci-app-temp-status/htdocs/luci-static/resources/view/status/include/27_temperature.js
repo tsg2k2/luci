@@ -37,6 +37,19 @@ document.head.append(E('style', {'type': 'text/css'},
 	color: var(--app-temp-status-font-color) !important;
 }
 
+/* one line per sensor where the themes break the rows of a table up */
+.tr.temp-status-row {
+	flex-wrap: nowrap;
+}
+.temp-status-row > .td {
+	flex: 0 0 auto !important;
+	white-space: nowrap;
+}
+.temp-status-row > .td:first-child {
+	flex: 1 1 0 !important;
+	white-space: normal;
+}
+
 .temp-status-temp-area {
 	width: 100%;
 	padding: 0 0 1em 0;
@@ -255,26 +268,23 @@ return baseclass.extend({
 
 						this.tempTable.append(
 							E('tr', {
-								'class'    : 'tr' + rowStyle,
+								'class'    : 'tr temp-status-row' + rowStyle,
 								'data-path': j.path ,
 							}, [
 								E('td', {
-										'class'     : 'td left',
-										'data-title': _('Sensor')
+										'class'     : 'td left'
 									},
 									(tpointsString.length > 0) ?
 									`<span style="cursor:help; border-bottom:1px dotted" data-tooltip="${tpointsString}">${name}</span>` :
 									name
 								),
 								E('td', {
-										'class'     : 'td left',
-										'data-title': _('Temperature')
+										'class'     : 'td left'
 									},
 									(temp === undefined || temp === null) ? '-' : temp + ' °C'
 								),
 								E('td', {
 										'class'     : 'td right',
-										'data-title': _('Hide'),
 										'title'     : _('Hide'),
 									},
 									E('span', {

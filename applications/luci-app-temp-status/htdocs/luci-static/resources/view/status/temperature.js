@@ -34,6 +34,20 @@ document.head.append(E('style', {'type': 'text/css'},
 .overheat {
 	border-color: var(--app-temp-status-overheat);
 }
+/* where the themes break the rows of a table up: two readings to a line */
+@media (max-width: 1152px) {
+	.temp-graph-stats .td {
+		flex: 1 1 20% !important;
+		padding-left: .5em !important;
+		padding-right: .5em !important;
+	}
+	.temp-graph-stats .td.right {
+		flex-basis: 30% !important;
+	}
+	.temp-graph-stats .td:empty {
+		display: none;
+	}
+}
 svg line.grid {
 	stroke: black;
 	stroke-width: 0.1;
@@ -497,7 +511,7 @@ return view.extend({
 					csvg,
 					E('div', { 'class': 'right' }, E('small', { 'data-graph': 'scale' }, '-')),
 					E('br'),
-					E('table', { 'class': 'table', 'style': 'width:100%;table-layout:fixed' }, [
+					E('table', { 'class': 'table temp-graph-stats', 'style': 'width:100%;table-layout:fixed' }, [
 						E('tr', { 'class': 'tr' }, [
 							E('td', { 'class': 'td right top' }, E('strong', { 'class': 'graph_legend temp' }, _('Temperature') + ':')),
 							E('td', { 'class': 'td', 'data-graph': 'temp_cur' }, '-'),
