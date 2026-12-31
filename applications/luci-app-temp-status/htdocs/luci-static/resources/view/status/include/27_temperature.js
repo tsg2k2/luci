@@ -93,6 +93,7 @@ document.head.append(E('style', {'type': 'text/css'},
 }
 
 #temp-status-buttons-wrapper {
+	padding: 0 var(--section-inset, 0);
 	margin-bottom: 1em;
 }
 .temp-status-button {
