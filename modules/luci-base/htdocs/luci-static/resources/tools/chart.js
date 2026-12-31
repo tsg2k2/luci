@@ -2,7 +2,7 @@
 'require baseclass';
 
 /*
- * Time series charts drawn in the browser, in the look of the realtime graphs.
+ * Line and area charts drawn in the browser, in the look of the realtime graphs.
  *
  * Text and grid use currentColor, so a chart follows the theme, a switch
  * between light and dark included.
@@ -10,11 +10,14 @@
  * chart = {
  *   title, label      heading and unit of the vertical axis
  *   start, step       time of the first sample and distance, in seconds
+ *   x: { unit, digits }   the horizontal axis is a plain number, not a time
  *   rows              one array of values per sample, NaN = no data
  *   min, max          the axis covers at least this range
  *   tight             fit the axis to the data, do not extend it to zero
  *   log               logarithmic axis
  *   si                axis labels may use k, M, G (default true)
+ *   limits: [ { title, color, value } ]   dashed lines, drawn when in range
+ *   nolast            leave the last value out of the legend
  *   format            printf style format of a value, %s = SI prefix
  *   series: [ {
  *     title, color (rrggbb), width
@@ -159,6 +162,17 @@ function timeTicks(start, end, count) {
 	return ticks.map(function(t) { return [ t, new Date(t * 1000).toLocaleString([], opts) ] });
 }
 
+/* ticks of a plain number axis */
+function numberTicks(start, end, count) {
+	const step = niceStep(end - start, count);
+	const ticks = [];
+
+	for (let n = Math.ceil(start / step - 1e-9); n * step <= end + step * 1e-9; n++)
+		ticks.push([ n * step, String(+(n * step).toFixed(6)) ]);
+
+	return ticks;
+}
+
 function valueTicks(lo, hi, log) {
 	const ticks = [];
 
@@ -297,23 +311,30 @@ function legend(chart, width) {
 		}, [ text ]);
 	};
 
+	const name = function(title, color) {
+		return E('div', { 'style': 'display:flex;gap:.5em;min-width:0' }, [
+			E('span', { 'style': 'flex:none;width:.75em;height:.75em;margin-top:.35em;border-radius:2px;background:' + readable(color) }),
+			E('span', { 'style': 'min-width:0;overflow-wrap:anywhere' }, [ title ])
+		]);
+	};
+
 	cells.push(E('div'), cell(_('Min'), true), cell(_('Avg'), true), cell(_('Max'), true),
-		cell(chart.series.some(function(s) { return s.total != null }) ? _('Total') : _('Last'), true));
+		cell(chart.nolast ? '' : (chart.series.some(function(s) { return s.total != null }) ? _('Total') : _('Last')), true));
 
 	for (let s of chart.series) {
 		const r = summary(chart, s);
 
 		cells.push(
-			E('div', { 'style': 'display:flex;gap:.5em;min-width:0' }, [
-				E('span', { 'style': 'flex:none;width:.75em;height:.75em;margin-top:.35em;border-radius:2px;background:' + readable(s.color) }),
-				E('span', { 'style': 'min-width:0;overflow-wrap:anywhere' }, [ s.title ])
-			]),
+			name(s.title, s.color),
 			cell(format(fmt, extreme(chart, s.min, Math.min, r.min))),
 			cell(s.noavg ? '' : format(fmt, r.avg)),
 			cell(format(fmt, extreme(chart, s.max, Math.max, r.max))),
-			cell(s.total != null ? format(s.totalFormat || '%.1lf%s', r.total) : format(fmt, r.last))
+			cell(chart.nolast ? '' : (s.total != null ? format(s.totalFormat || '%.1lf%s', r.total) : format(fmt, r.last)))
 		);
 	}
+
+	for (let l of chart.limits || [])
+		cells.push(name(l.title, l.color), cell(''), cell(''), cell(''), cell(format(fmt, l.value)));
 
 	return E('div', {
 		'style': 'display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto);gap:.15em .9em;font-size:.8rem;line-height:1.45;margin-top:.4em'
@@ -346,12 +367,24 @@ return baseclass.extend({
 
 	summary: summary,
 
+	/* the room for a chart inside a section's own margins */
+	width(container) {
+		const inset = E('div', { 'style': 'padding:0 var(--section-inset, 0)' }, E('div'));
+
+		container.appendChild(inset);
+		const width = inset.firstElementChild.offsetWidth;
+		container.removeChild(inset);
+
+		return Math.max(200, width);
+	},
+
 	/* a chart without data, or one that could not be read */
 	message(chart, text) {
 		return frame([ heading(chart), E('div', { 'style': 'padding:2em 0;text-align:center' }, E('em', {}, [ text ])) ]);
 	},
 
-	render(chart, width) {
+	/* old = the chart this one replaces: values shown under a pointer stay */
+	render(chart, width, old) {
 		const range = valueRange(chart);
 
 		if (range == null)
@@ -437,8 +470,16 @@ return baseclass.extend({
 				front.appendChild(S('text', Object.assign({ 'x': 4, 'y': y - 3 }, text), label));
 		});
 
+		for (let l of chart.limits || []) {
+			if (l.value < lo || l.value > hi)
+				continue;
+
+			front.appendChild(S('line', { 'x1': 0, 'x2': width, 'y1': Y(l.value), 'y2': Y(l.value),
+				'stroke': readable(l.color), 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+		}
+
 		/* time grid */
-		for (let tick of timeTicks(start, end, Math.max(2, Math.floor(width / 75)))) {
+		for (let tick of (chart.x ? numberTicks : timeTicks)(start, end, Math.max(2, Math.floor(width / 75)))) {
 			const x = X(tick[0]);
 
 			front.appendChild(S('line', Object.assign({ 'x1': x, 'x2': x, 'y1': 0, 'y2': HEIGHT + 4, 'stroke-opacity': 0.15 }, grid)));
@@ -464,19 +505,22 @@ return baseclass.extend({
 
 		svg.appendChild(cursor);
 
+		const node = frame([ heading(chart), plot, legend(chart, width) ]);
+
 		const hide = function() {
+			node.pointerAt = null;
 			cursor.setAttribute('visibility', 'hidden');
 			tip.style.display = 'none';
 		};
 
-		const show = function(ev) {
+		const show = function(f) {
 			const box = svg.getBoundingClientRect();
-			const f = Math.min(1, Math.max(0, (ev.clientX - box.left) / box.width));
 			const i = Math.round(f * (chart.rows.length - 1));
 			const row = chart.rows[i];
 			const t = start + i * chart.step;
 			const x = X(t);
 
+			node.pointerAt = f;
 			rule.setAttribute('x1', x);
 			rule.setAttribute('x2', x);
 
@@ -494,7 +538,9 @@ return baseclass.extend({
 			cursor.setAttribute('visibility', 'visible');
 
 			tip.replaceChildren(E('div', { 'style': 'opacity:.8' }, [
-				new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+				chart.x ? '%s %s'.format(t.toFixed(chart.x.digits || 0), chart.x.unit || '').trim() :
+				new Date(t * 1000).toLocaleString([], Object.assign({ hour: 'numeric', minute: '2-digit' },
+					chart.step < 30 ? { second: '2-digit' } : { month: 'short', day: 'numeric' }))
 			]), ...chart.series.map(function(s) {
 				return E('div', { 'style': 'display:flex;justify-content:space-between;gap:1em' }, [
 					E('span', {}, [
@@ -513,8 +559,14 @@ return baseclass.extend({
 			tip.style.left = Math.max(0, Math.min(left, box.width - tip.offsetWidth)) + 'px';
 		};
 
-		svg.addEventListener('pointerdown', show);
-		svg.addEventListener('pointermove', show);
+		const point = function(ev) {
+			const box = svg.getBoundingClientRect();
+
+			show(Math.min(1, Math.max(0, (ev.clientX - box.left) / box.width)));
+		};
+
+		svg.addEventListener('pointerdown', point);
+		svg.addEventListener('pointermove', point);
 		svg.addEventListener('pointerleave', function(ev) {
 			if (ev.pointerType == 'touch')
 				touched = { svg: svg, hide: hide };
@@ -523,6 +575,19 @@ return baseclass.extend({
 		});
 		svg.addEventListener('pointercancel', hide);
 
-		return frame([ heading(chart), plot, legend(chart, width) ]);
+		if (old && old.pointerAt != null) {
+			const at = old.pointerAt;
+
+			/* the size is known once the new chart is in the page */
+			window.requestAnimationFrame(function() {
+				if (!svg.isConnected)
+					return;
+
+				touched = { svg: svg, hide: hide };
+				show(at);
+			});
+		}
+
+		return node;
 	}
 });

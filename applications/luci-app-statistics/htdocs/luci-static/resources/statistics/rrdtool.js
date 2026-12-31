@@ -311,7 +311,7 @@ return baseclass.extend({
 		return L.isObject(list[0]) ? list : [ list ];
 	},
 
-	/* read the numbers of a graph; the browser draws it, see statistics.chart */
+	/* read the numbers of a graph; the browser draws it, see tools.chart */
 	_rrdtool(graph, timespan, width, cache) {
 		const cmdline = [
 			'xport',
@@ -681,7 +681,7 @@ return baseclass.extend({
 		return defs;
 	},
 
-	/* resolves to a list of charts for statistics.chart */
+	/* resolves to a list of charts for tools.chart */
 	render(plugin, plugin_instance, is_index, hostname, timespan, width, cache) {
 		const charts = [];
 

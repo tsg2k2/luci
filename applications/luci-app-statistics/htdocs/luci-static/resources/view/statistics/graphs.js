@@ -5,22 +5,11 @@
 'require ui';
 'require uci';
 'require statistics.rrdtool as rrdtool';
-'require statistics.chart as chart';
+'require tools.chart as chart';
 
 let pollFn = null;
 let activePlugin = null;
 let activeInstance = null;
-
-/* the room for a chart inside the section's own margins */
-function chartWidth(container) {
-	const inset = E('div', { 'style': 'padding:0 var(--section-inset, 0)' }, E('div'));
-
-	container.appendChild(inset);
-	const width = inset.firstElementChild.offsetWidth;
-	container.removeChild(inset);
-
-	return Math.max(200, width);
-}
 
 function drawChart(c, width) {
 	return c.error ? chart.message(c, c.error) : chart.render(c, width);
@@ -33,7 +22,7 @@ return view.extend({
 
 	updatePluginTab(host, span, time, ev) {
 		const container = ev.target;
-		const width = chartWidth(container);
+		const width = chart.width(container);
 		const plugin = ev.detail.tab;
 		const render_instances = [];
 		const plugin_instances = rrdtool.pluginInstances(host.value, plugin);
@@ -131,7 +120,7 @@ return view.extend({
 
 	refreshGraphs(host, span, time, container) {
 		const div = document.querySelector('[data-plugin="%s"][data-plugin-instance="%s"]'.format(activePlugin, activeInstance || ''));
-		const width = chartWidth(container);
+		const width = chart.width(container);
 		const render_instances = activeInstance.split(/\|/);
 
 		return Promise.all(render_instances.map(function(render_instance) {
