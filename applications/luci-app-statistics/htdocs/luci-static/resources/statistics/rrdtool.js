@@ -113,21 +113,6 @@ const colors = baseclass.singleton({
 		const b = min + Math.floor(random.get() * (max - min));
 
 		return [ r, g, b ];
-	},
-
-	faded(fg, bg, alpha) {
-		fg = this.fromString(fg) || (this.asString(fg) ? fg : null);
-		bg = this.fromString(bg) || (this.asString(bg) ? bg : [255, 255, 255]);
-		alpha = !isNaN(alpha) ? +alpha : 0.25;
-
-		if (!fg)
-			return null;
-
-		return [
-			(alpha * fg[0]) + ((1.0 - alpha) * bg[0]),
-			(alpha * fg[1]) + ((1.0 - alpha) * bg[1]),
-			(alpha * fg[2]) + ((1.0 - alpha) * bg[2])
-		];
 	}
 });
 
@@ -148,7 +133,6 @@ return baseclass.extend({
 			this.opts.host      = uci.get('luci_statistics', 'collectd', 'Hostname')        || hostname;
 			this.opts.timespan  = uci.get('luci_statistics', 'rrdtool', 'default_timespan') || 3600;
 			this.opts.width     = uci.get('luci_statistics', 'rrdtool', 'image_width')      || 600;
-			this.opts.height    = uci.get('luci_statistics', 'rrdtool', 'image_height')     || 150;
 			this.opts.rrdpath   = (uci.get('luci_statistics', 'collectd_rrdtool', 'DataDir') || '/tmp/rrd').replace(/\/$/, '');
 			this.opts.rrasingle = (uci.get('luci_statistics', 'collectd_rrdtool', 'RRASingle') == '1');
 			this.opts.rramax    = (uci.get('luci_statistics', 'collectd_rrdtool', 'RRAMax') == '1');
@@ -327,44 +311,64 @@ return baseclass.extend({
 		return L.isObject(list[0]) ? list : [ list ];
 	},
 
-	_rrdtool(def, rrd, timespan, width, height, cache) {
+	/* read the numbers of a graph; the browser draws it, see statistics.chart */
+	_rrdtool(graph, timespan, width, cache) {
 		const cmdline = [
-			'graph', '-', '-a', 'PNG',
+			'xport',
 			'-s', 'NOW-%s'.format(timespan || this.opts.timespan),
 			'-e', 'NOW-15',
-			'-w', width || this.opts.width,
-			'-h', height || this.opts.height
-		];
+			'-m', Math.max(10, Math.round(width || this.opts.width))
+		].concat(graph.args, graph.columns.map(function(v) { return 'XPORT:%s'.format(v) }));
 
-		for (let d of def) {
-			let opt = String(d);
-
-			if (rrd)
-				opt = opt.replace(/\{file\}/g, rrd);
-
-			cmdline.push(opt);
-		}
+		const key = sfh(cmdline.join('\0'));
+		const run = function() { return fs.exec_direct('/usr/bin/rrdtool', cmdline, 'text', true) };
+		let task;
 
 		if (L.isObject(cache)) {
-			const key = sfh(cmdline.join('\0'));
-
 			if (!cache.hasOwnProperty(key))
-				cache[key] = fs.exec_direct('/usr/bin/rrdtool', cmdline, 'blob', true);
+				cache[key] = run();
 
-			return cache[key];
+			task = cache[key];
+		}
+		else {
+			task = run();
 		}
 
-		return fs.exec_direct('/usr/bin/rrdtool', cmdline, 'blob', true);
+		return task.then(function(xml) {
+			if (!/<\/xport>/.test(xml))
+				throw new Error(xml.trim() || _('The recorded data could not be read'));
+
+			const meta = function(name) {
+				const m = xml.match(new RegExp('<%s>\\s*(\\d+)\\s*</%s>'.format(name, name)));
+				return m ? +m[1] : NaN;
+			};
+
+			const rows = (xml.match(/<row>.*?<\/row>/g) || []).map(function(row) {
+				return (row.match(/<v>[^<]*/g) || []).map(function(v) { return parseFloat(v.substring(3)) });
+			});
+
+			/* the first row lies before the time span, it is not part of a graph */
+			rows.shift();
+
+			/* the newest samples are not written yet */
+			while (rows.length && !rows[rows.length - 1].some(isFinite))
+				rows.pop();
+
+			return Object.assign({}, graph, { start: meta('start') + meta('step'), step: meta('step'), rows: rows });
+		}).catch(function(err) {
+			return Object.assign({}, graph, { rows: [], error: err.message || String(err) });
+		});
 	},
 
 	_generic(opts, host, plugin, plugin_instance, dtype, index) {
 		const defs = [];
 		const gopts = this.opts;
 		let _args = [];
+		let _columns = [];
+		let _series = [];
 		let _sources = [];
 		let _stack_neg = [];
 		let _stack_pos = [];
-		let _longest_name = 0;
 		let _has_totals = false;
 
 		/* use the plugin+instance+type as seed for the prng to ensure the
@@ -432,10 +436,11 @@ return baseclass.extend({
 					);
 			}
 
-			/* create multiply by minus one cdef if flip is enabled */
-			if (source.flip) {
-				_args.push('CDEF:%s_neg=%s_plot,-1,*'.format(source.sname, source.sname));
+			/* the area of a stacked source rises from the one below it */
+			source.base = (prev == null || source.overlay) ? null : prev;
 
+			/* a flipped source is drawn below zero */
+			if (source.flip) {
 				/* push to negative stack if overlay is disabled */
 				if (!source.overlay)
 					_stack_neg.push(source.sname);
@@ -465,66 +470,41 @@ return baseclass.extend({
 				);
 		}
 
-		/* local helper: create line and area statements */
-		function __line(source) {
-			let line_color, area_color, legend, variable;
+		/* local helper: column number of a variable in the exported data */
+		function __column(name) {
+			const i = _columns.indexOf(name);
 
-			/* find colors: try source, then opts.colors; fall back to random color */
-			if (typeof(source.color) == 'string') {
-				line_color = source.color;
-				area_color = colors.fromString(line_color);
-			}
-			else if (typeof(opts.colors[source.name.replace(/\W/g, '_')]) == 'string') {
-				line_color = opts.colors[source.name.replace(/\W/g, '_')];
-				area_color = colors.fromString(line_color);
-			}
-			else {
-				area_color = colors.random();
-				line_color = colors.asString(area_color);
-			}
-
-			/* derive area background color from line color */
-			area_color = colors.asString(colors.faded(area_color));
-
-			/* choose source_plot or source_neg variable depending on flip state */
-			variable = source.flip ? 'neg' : 'plot';
-
-			/* create legend */
-			legend = '%%-%us'.format(_longest_name).format(source.title);
-
-			/* create area is not disabled */
-			if (!source.noarea)
-				_args.push('AREA:%s_%s#%s'.format(source.sname, variable, area_color));
-
-			/* create line statement */
-			_args.push('LINE%d:%s_%s#%s:%s'.format(
-				source.width || (source.noarea ? 2 : 1),
-				source.sname, variable, line_color, legend
-			));
+			return (i >= 0) ? i : _columns.push(name) - 1;
 		}
 
-		/* local helper: create gprint statements */
-		function __gprint(source) {
-			const numfmt = opts.number_format || '%6.1lf';
-			const totfmt = opts.totals_format || '%5.1lf%s';
+		/* local helper: describe how to draw a source */
+		function __series(source) {
+			let color;
 
-			/* don't include MIN if rrasingle is enabled */
-			if (!gopts.rrasingle)
-				_args.push('GPRINT:%s_min:MIN:\tMin\\: %s'.format(source.sname, numfmt));
-
-			/* don't include AVERAGE if noavg option is set */
-			if (!source.noavg)
-				_args.push('GPRINT:%s_avg:AVERAGE:\tAvg\\: %s'.format(source.sname, numfmt));
-
-			/* don't include MAX if rrasingle is enabled */
-			if (!gopts.rrasingle)
-				_args.push('GPRINT:%s_max:MAX:\tMax\\: %s'.format(source.sname, numfmt));
-
-			/* include total count if requested else include LAST */
-			if (source.total)
-				_args.push('GPRINT:%s_avg_sum:LAST:(ca. %s Total)\\l'.format(source.sname, totfmt));
+			/* find color: try source, then opts.colors; fall back to random color */
+			if (typeof(source.color) == 'string')
+				color = source.color;
+			else if (L.isObject(opts.colors) && typeof(opts.colors[source.name.replace(/\W/g, '_')]) == 'string')
+				color = opts.colors[source.name.replace(/\W/g, '_')];
 			else
-				_args.push('GPRINT:%s_avg:LAST:\tLast\\: %s\\l'.format(source.sname, numfmt));
+				color = colors.asString(colors.random().map(Math.floor));
+
+			_series.push({
+				title: source.title.replace(/\\:/g, ':'),
+				color: color,
+				line: __column('%s_plot'.format(source.sname)),
+				base: (source.base != null) ? __column('%s_stk'.format(source.base)) : null,
+				area: !source.noarea,
+				negate: source.flip,
+				value: __column('%s_avg'.format(source.sname)),
+				noavg: source.noavg,
+				total: source.total ? __column('%s_avg_sum'.format(source.sname)) : null,
+				totalFormat: opts.totals_format || '%5.1lf%s',
+
+				/* extremes are recorded separately unless rrasingle is enabled */
+				min: gopts.rrasingle ? null : __column('%s_min'.format(source.sname)),
+				max: gopts.rrasingle ? null : __column('%s_max'.format(source.sname))
+			});
 		}
 
 		/*
@@ -618,9 +598,6 @@ return baseclass.extend({
 					/* generate datasource title */
 					source.title = i18n.ds(host, source);
 
-					/* find longest name */
-					_longest_name = Math.max(_longest_name, source.title.length);
-
 					/* has totals? */
 					if (source.total)
 						_has_totals = true;
@@ -641,32 +618,6 @@ return baseclass.extend({
 
 		/* iterate over instances */
 		for (let inst of instances) {
-			/* store title and vlabel */
-			_args.push(
-				'-t', i18n.title(host, plugin, plugin_instance, _sources[0].type, inst, opts.title),
-				'-v', i18n.label(host, plugin, plugin_instance, _sources[0].type, inst, opts.vlabel)
-			);
-
-			if (opts.y_max)
-				_args.push('-u', String(opts.y_max));
-
-			if (opts.y_min)
-				_args.push('-l', String(opts.y_min));
-
-			if (opts.units_exponent)
-				_args.push('-X', String(opts.units_exponent));
-
-			if (opts.alt_autoscale)
-				_args.push('-A');
-
-			if (opts.alt_autoscale_max)
-				_args.push('-M');
-
-			/* store additional rrd options */
-			if (Array.isArray(opts.rrdopts))
-				for (let opt of opts.rrdopts)
-					_args.push(String(opt));
-
 			/* sort sources */
 			_sources.sort(function(a, b) {
 				const x = a.weight || a.index || 0;
@@ -698,17 +649,31 @@ return baseclass.extend({
 			for (let j = _sources.length - 1; j >= 0; j--)
 				__cdef(_sources[j]);
 
-			/* create LINE1, AREA and GPRINT statements for each instance */
-			for (let src of _sources) {
-				__line(src);
-				__gprint(src);
-			}
+			/* describe the lines and areas for each instance */
+			for (let src of _sources)
+				__series(src);
 
-			/* push arg stack to definition list */
-			defs.push(_args);
+			const number = function(v) { return (v != null && v !== '' && !isNaN(v)) ? +v : null };
+
+			/* push graph to definition list */
+			defs.push({
+				title: i18n.title(host, plugin, plugin_instance, _sources[0].type, inst, opts.title),
+				label: i18n.label(host, plugin, plugin_instance, _sources[0].type, inst, opts.vlabel),
+				min: number(opts.y_min),
+				max: number(opts.y_max),
+				tight: !!opts.alt_autoscale,
+				log: L.toArray(opts.rrdopts).some(function(opt) { return opt == '-o' || opt == '--logarithmic' }),
+				si: !opts.units_exponent && opts.units_exponent !== 0,
+				format: opts.number_format || '%6.1lf',
+				series: _series,
+				args: _args,
+				columns: _columns
+			});
 
 			/* reset stacks */
 			_args = [];
+			_columns = [];
+			_series = [];
 			_stack_pos = [];
 			_stack_neg = [];
 		}
@@ -716,22 +681,23 @@ return baseclass.extend({
 		return defs;
 	},
 
-	render(plugin, plugin_instance, is_index, hostname, timespan, width, height, cache) {
-		const pngs = [];
+	/* resolves to a list of charts for statistics.chart */
+	render(plugin, plugin_instance, is_index, hostname, timespan, width, cache) {
+		const charts = [];
 
 		/* check for a whole graph handler */
 		const def = graphdefs[plugin];
 
 		if (def && typeof(def.rrdargs) == 'function') {
-			/* temporary image matrix */
-			const _images = [];
+			/* temporary chart matrix */
+			const _charts = [];
 
 			/* get diagram definitions */
 			const optlist = this._forcelol(def.rrdargs(this, hostname, plugin, plugin_instance, null, is_index));
 			for (let i = 0; i < optlist.length; i++) {
 				const opt = optlist[i];
 				if (!is_index || !opt.detail) {
-					_images[i] = [];
+					_charts[i] = [];
 
 					/* get diagram definition instances */
 					const diagrams = this._generic(opt, hostname, plugin, plugin_instance, null, i);
@@ -739,17 +705,22 @@ return baseclass.extend({
 					/* render all diagrams */
 					for (let j = 0; j < diagrams.length; j++) {
 						/* exec */
-						_images[i][j] = this._rrdtool(diagrams[j], null, timespan, width, height, cache);
+						_charts[i][j] = this._rrdtool(diagrams[j], timespan, width, cache);
 					}
 				}
 			}
 
-			/* remember images - XXX: fixme (will cause probs with asymmetric data) */
-			for (let y = 0; y < _images[0].length; y++)
-				for (let x = 0; x < _images.length; x++)
-					pngs.push(_images[x][y]);
+			/* remember charts - XXX: fixme (will cause probs with asymmetric data) */
+			for (let y = 0; y < _charts[0].length; y++)
+				for (let x = 0; x < _charts.length; x++)
+					charts.push(_charts[x][y]);
 		}
 
-		return Promise.all(pngs);
+		return Promise.all(charts).then(function(charts) {
+			/* some instances record only a part of what their definition can show */
+			const found = charts.filter(function(c) { return !/No such file/.test(c.error) });
+
+			return found.length ? found : charts;
+		});
 	}
 });

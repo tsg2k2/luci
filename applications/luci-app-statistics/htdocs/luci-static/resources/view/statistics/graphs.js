@@ -5,10 +5,26 @@
 'require ui';
 'require uci';
 'require statistics.rrdtool as rrdtool';
+'require statistics.chart as chart';
 
 let pollFn = null;
 let activePlugin = null;
 let activeInstance = null;
+
+/* the room for a chart inside the section's own margins */
+function chartWidth(container) {
+	const inset = E('div', { 'style': 'padding:0 var(--section-inset, 0)' }, E('div'));
+
+	container.appendChild(inset);
+	const width = inset.firstElementChild.offsetWidth;
+	container.removeChild(inset);
+
+	return Math.max(200, width);
+}
+
+function drawChart(c, width) {
+	return c.error ? chart.message(c, c.error) : chart.render(c, width);
+}
 
 return view.extend({
 	load() {
@@ -17,7 +33,7 @@ return view.extend({
 
 	updatePluginTab(host, span, time, ev) {
 		const container = ev.target;
-		const width = Math.max(200, container.offsetWidth - 100);
+		const width = chartWidth(container);
 		const plugin = ev.detail.tab;
 		const render_instances = [];
 		const plugin_instances = rrdtool.pluginInstances(host.value, plugin);
@@ -52,35 +68,30 @@ return view.extend({
 				const tasks = [];
 
 				for (let i = 0; i < plugin_instances.length; i++)
-					tasks.push(rrdtool.render(plugin, plugin_instances[i], true, host.value, span.value, width, null, cache));
+					tasks.push(rrdtool.render(plugin, plugin_instances[i], true, host.value, span.value, width, cache));
 
-				return Promise.all(tasks).then(function(blobs) {
-					return Array.prototype.concat.apply([], blobs);
+				return Promise.all(tasks).then(function(charts) {
+					return Array.prototype.concat.apply([], charts);
 				});
 			}
 			else {
-				return rrdtool.render(plugin, instance[0], false, host.value, span.value, width, null, cache);
+				return rrdtool.render(plugin, instance[0], false, host.value, span.value, width, cache);
 			}
-		})).then(function(blobs) {
-			const multiple = blobs.length > 1;
+		})).then(function(charts) {
+			const multiple = charts.length > 1;
 
-			dom.content(container, E('div', {}, blobs.map(function(blobs, i) {
+			dom.content(container, E('div', {}, charts.map(function(charts, i) {
 				const plugin_instance = i ? render_instances[i][0] : plugin_instances.join('|');
 				const title = render_instances[i][1];
 
 				return E('div', {
-					'class': 'center',
 					'data-tab': multiple ? i : null,
 					'data-tab-title': multiple ? title : null,
 					'data-plugin': plugin,
 					'data-plugin-instance': plugin_instance,
 					'data-is-index': i || render_instances.length == 1 ? null : true,
 					'cbi-tab-active'(ev) { activeInstance = ev.target.getAttribute('data-plugin-instance') }
-				}, blobs.map(function(blob) {
-					return E('img', {
-						'src': URL.createObjectURL(new Blob([blob], { type: 'image/png' }))
-					});
-				}));
+				}, charts.map(function(c) { return drawChart(c, width) }));
 			})));
 
 			if (multiple)
@@ -92,10 +103,6 @@ return view.extend({
 
 	updateGraphs(host, span, time, container, ev) {
 		const plugin_names = rrdtool.pluginNames(host.value);
-
-		container.querySelectorAll('img').forEach(function(img) {
-			URL.revokeObjectURL(img.src);
-		});
 
 		dom.content(container, null);
 
@@ -124,34 +131,13 @@ return view.extend({
 
 	refreshGraphs(host, span, time, container) {
 		const div = document.querySelector('[data-plugin="%s"][data-plugin-instance="%s"]'.format(activePlugin, activeInstance || ''));
-		const width = Math.max(200, container.offsetWidth - 100);
+		const width = chartWidth(container);
 		const render_instances = activeInstance.split(/\|/);
 
 		return Promise.all(render_instances.map(function(render_instance) {
 			return rrdtool.render(activePlugin, render_instance || '', div.hasAttribute('data-is-index'), host.value, span.value, width);
-		})).then(function(blobs) {
-			return Array.prototype.concat.apply([], blobs);
-		}).then(function(blobs) {
-			return Promise.all(blobs.map(function(blob) {
-				return new Promise(function(resolveFn, rejectFn) {
-					const img = E('img', { 'src': URL.createObjectURL(new Blob([blob], { type: 'image/png' })) });
-					img.onload = function(ev) { resolveFn(img) };
-					img.onerror = function(ev) { resolveFn(img) };
-				});
-			})).then(function(imgs) {
-				while (div.childNodes.length > imgs.length)
-					div.removeChild(div.lastElementChild);
-
-				for (let i = 0; i < imgs.length; i++) {
-					if (i < div.childNodes.length) {
-						URL.revokeObjectURL(div.childNodes[i].src);
-						div.childNodes[i].src = imgs[i].src;
-					}
-					else {
-						div.appendChild(E('img', { 'src': imgs[i].src }));
-					}
-				}
-			});
+		})).then(function(charts) {
+			dom.content(div, Array.prototype.concat.apply([], charts).map(function(c) { return drawChart(c, width) }));
 		});
 	},
 
@@ -246,7 +232,17 @@ return view.extend({
 
 		let resizeTimeout;
 		const rgCallback = L.bind(this.refreshGraphs, this, hostSel, spanSel, timeSel, graphDiv);
-		addEventListener('resize', function() { clearTimeout(resizeTimeout); resizeTimeout = setTimeout(rgCallback, 250); });
+		let lastWidth = window.innerWidth;
+
+		/* a phone also reports a resize when it hides its address bar */
+		addEventListener('resize', function() {
+			if (window.innerWidth == lastWidth)
+				return;
+
+			lastWidth = window.innerWidth;
+			clearTimeout(resizeTimeout);
+			resizeTimeout = setTimeout(rgCallback, 250);
+		});
 
 		return view;
 	},

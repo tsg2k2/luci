@@ -14,7 +14,7 @@
 				"/proc/partitions": [ "read" ],
 				"/proc/sys/kernel/hostname": [ "read" ],
 				"/tmp/rrd": [ "list" ],
-				"/usr/bin/rrdtool graph - -a PNG -s *": [ "exec" ],
+				"/usr/bin/rrdtool xport -s *": [ "exec" ],
 				"/usr/lib/collectd": [ "list" ],
 				"/usr/sbin/iptables-save": [ "exec" ],
 				"/usr/sbin/ip6tables-save": [ "exec" ],

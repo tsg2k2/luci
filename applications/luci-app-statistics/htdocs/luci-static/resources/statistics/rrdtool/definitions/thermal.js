@@ -7,6 +7,24 @@ return baseclass.extend({
 	title: _('Thermal'),
 
 	rrdargs(graph, host, plugin, plugin_instance, dtype) {
+		/* a cooling device records the level it is at, not a temperature */
+		if (/^cooling_device/.test(plugin_instance))
+			return {
+				title: "%H: Cooling level of %pi",
+				y_min: "0",
+				vlabel: "Level",
+				number_format: "%3.0lf",
+				data: {
+					types: [ "gauge" ],
+					options: {
+						gauge: {
+							color: "0000ff",
+							title: "Level"
+						}
+					}
+				}
+			};
+
 		return {
 			title: "%H: Temperature of %pi",
 			alt_autoscale: true,
