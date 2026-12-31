@@ -40,7 +40,7 @@ return view.extend({
 			if (rrdtool.hasInstanceDetails(host.value, plugin, plugin_instances[i])) {
 				render_instances.push([
 					plugin_instances[i],
-					plugin_instances[i] ? '%s: %s'.format(rrdtool.pluginTitle(plugin), plugin_instances[i]) : rrdtool.pluginTitle(plugin)
+					plugin_instances[i] ? '%s: %s'.format(rrdtool.pluginTitle(plugin), rrdtool.instanceTitle(plugin, plugin_instances[i])) : rrdtool.pluginTitle(plugin)
 				]);
 			}
 		}

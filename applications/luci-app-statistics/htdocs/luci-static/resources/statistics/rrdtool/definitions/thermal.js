@@ -7,10 +7,12 @@ return baseclass.extend({
 	title: _('Thermal'),
 
 	rrdargs(graph, host, plugin, plugin_instance, dtype) {
+		const name = graph.instanceTitle(plugin, plugin_instance);
+
 		/* a cooling device records the level it is at, not a temperature */
 		if (/^cooling_device/.test(plugin_instance))
 			return {
-				title: "%H: Cooling level of %pi",
+				title: "%H: Cooling level of " + name,
 				y_min: "0",
 				vlabel: "Level",
 				number_format: "%3.0lf",
@@ -26,7 +28,7 @@ return baseclass.extend({
 			};
 
 		return {
-			title: "%H: Temperature of %pi",
+			title: "%H: Temperature of " + name,
 			alt_autoscale: true,
 			vlabel: "Celsius",
 			number_format: "%3.1lf%s",

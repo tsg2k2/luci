@@ -118,6 +118,7 @@ const colors = baseclass.singleton({
 
 let rrdtree = {};
 let graphdefs = {};
+let thermalnames = {};
 
 return baseclass.extend({
 	__init__() {
@@ -152,8 +153,40 @@ return baseclass.extend({
 				}, this, m[1])));
 			}
 
-			return Promise.all(tasks);
+			return Promise.all(tasks).then(L.bind(this.loadThermalNames, this));
 		}, this));
+	},
+
+	/* collectd files thermal data under the kernel's numbers; the kernel knows the names */
+	loadThermalNames() {
+		const instances = {};
+
+		for (let host in rrdtree)
+			for (let instance in rrdtree[host].thermal || {})
+				if (/^(thermal_zone|cooling_device)\d+$/.test(instance))
+					instances[instance] = true;
+
+		return Promise.all(Object.keys(instances).map(function(instance) {
+			return L.resolveDefault(fs.trimmed('/sys/class/thermal/' + instance + '/type'), '').then(function(type) {
+				return [ instance, type ];
+			});
+		})).then(function(names) {
+			thermalnames = {};
+
+			for (let [ instance, type ] of names) {
+				if (!type)
+					continue;
+
+				/* several devices can be of one type, like the radios */
+				const shared = names.filter(function(n) { return n[1] == type }).length > 1;
+
+				thermalnames[instance] = shared ? '%s (%s)'.format(type, instance.match(/\d+$/)[0]) : type;
+			}
+		});
+	},
+
+	instanceTitle(pluginName, pluginInstance) {
+		return (pluginName == 'thermal' && thermalnames[pluginInstance]) || pluginInstance;
 	},
 
 	ls() {
