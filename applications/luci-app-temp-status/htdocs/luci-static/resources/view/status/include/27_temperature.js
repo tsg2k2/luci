@@ -4,39 +4,6 @@
 
 document.head.append(E('style', {'type': 'text/css'},
 `
-:root {
-	--app-temp-status-font-color: #2e2e2e;
-	--app-temp-status-border-color: var(--border-color-medium, #d4d4d4);
-	--app-temp-status-hot-color: #fff7e2;
-	--app-temp-status-overheat-color: #ffe9e8;
-}
-:root[data-darkmode="true"] {
-	--app-temp-status-font-color: #fff;
-	--app-temp-status-border-color: var(--border-color-medium, #444);
-	--app-temp-status-hot-color: #8d7000;
-	--app-temp-status-overheat-color: #a93734;
-}
-.temp-status-hot {
-	background-color: var(--app-temp-status-hot-color) !important;
-	color: var(--app-temp-status-font-color) !important;
-}
-.temp-status-hot .td {
-	color: var(--app-temp-status-font-color) !important;
-}
-.temp-status-hot td {
-	color: var(--app-temp-status-font-color) !important;
-}
-.temp-status-overheat {
-	background-color: var(--app-temp-status-overheat-color) !important;
-	color: var(--app-temp-status-font-color) !important;
-}
-.temp-status-overheat .td {
-	color: var(--app-temp-status-font-color) !important;
-}
-.temp-status-overheat td {
-	color: var(--app-temp-status-font-color) !important;
-}
-
 /* one line per sensor where the themes break the rows of a table up */
 .tr.temp-status-row {
 	flex-wrap: nowrap;
@@ -64,75 +31,36 @@ document.head.append(E('style', {'type': 'text/css'},
 	flex-direction: row;
 }
 .temp-status-list-item {
-	display: inline-block;
-	flex-grow: 0;
-	-webkit-flex-grow 0;
-	flex-shrink: 1;
-	-webkit-flex-shrink 1;
+	display: flex;
+	align-items: center;
+	gap: .5em;
 	width: 29em;
-	word-wrap: break-word;
-	margin: 0px 4px 4px 0 !important;
+	max-width: 100%;
+	box-sizing: border-box;
+	margin: 0 4px 4px 0;
 	padding: 4px;
-	border: 1px solid;
-	border-color: transparent;
-	border-color: var(--app-temp-status-border-color);
-	-webkit-border-radius: 4px;
-	-moz-border-radius: 4px;
+	border: 1px solid rgba(128, 128, 128, .35);
 	border-radius: 4px;
 }
 .temp-status-temp-value {
-	display: inline-block;
-	margin-left: 0.5em !important;
-	width: 4em;
-	text-align: left;
+	flex: 0 0 5em;
 }
 .temp-status-sensor-name {
-	display: inline-block;
-	padding-left: 1.5em;
-	font-size: 95%;
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
-
+/* a full size button would double the height of a row */
+.btn.temp-status-hide-item {
+	min-width: 0;
+	min-height: 0;
+	height: auto;
+	margin: 0;
+	padding: 0 .5em;
+	line-height: 1.5;
+}
 #temp-status-buttons-wrapper {
 	padding: 0 var(--section-inset, 0);
 	margin-bottom: 1em;
-}
-.temp-status-button {
-	display: inline-block;
-	cursor: pointer;
-	margin: 2px 4px 2px 0 !important;
-	padding: 3px 5px;
-	border: 1px solid;
-	border-color: transparent;
-	-webkit-border-radius: 4px;
-	-moz-border-radius: 4px;
-	border-radius: 4px;
-	opacity: 0.7;
-	background-color: rgba(100 100 100 / 0.2);
-}
-.temp-status-button:hover {
-	opacity: 0.9;
-}
-.temp-status-button:active {
-	opacity: 1.0;
-}
-.temp-status-hide-item {
-	display: inline-block;
-	cursor: pointer;
-	margin: 0 0.5em 0 0 !important;
-	padding: 1px 5px;
-	border: 1px dotted;
-	-webkit-border-radius: 4px;
-	-moz-border-radius: 4px;
-	border-radius: 4px;
-	opacity: 0.6;
-	background-color: rgba(100 100 100 / 0.2);
-	font-weight: bold;
-}
-.temp-status-hide-item:hover {
-	opacity: 0.9;
-}
-.temp-status-hide-item:active {
-	opacity: 1.0;
 }
 `));
 
@@ -178,6 +106,25 @@ return baseclass.extend({
 
 	formatTemp(mc) {
 		return Number((mc / 1000).toFixed(1));
+	},
+
+	/* the reading, as one of the theme's labels when it is too high */
+	tempNode(temp, hot, overheat) {
+		if(temp === undefined || temp === null) {
+			return '-';
+		};
+
+		return (temp >= hot || temp >= overheat) ?
+			E('span', { 'class': 'label warning', 'title': (temp >= overheat) ? _('Overheat') : _('Hot') }, temp + ' °C') :
+			temp + ' °C';
+	},
+
+	hideButton(path) {
+		return E('button', {
+			'class': 'btn cbi-button cbi-button-neutral temp-status-hide-item',
+			'title': _('Hide'),
+			'click': ev => { ev.preventDefault(); this.hideItem(path); },
+		}, '×');
 	},
 
 	sortFunc(a, b) {
@@ -264,12 +211,9 @@ return baseclass.extend({
 							tempOverheat = this.tempOverheat;
 						};
 
-						let rowStyle = (temp >= tempOverheat) ? ' temp-status-overheat':
-							(temp >= tempHot) ? ' temp-status-hot' : '';
-
 						this.tempTable.append(
 							E('tr', {
-								'class'    : 'tr temp-status-row' + rowStyle,
+								'class'    : 'tr temp-status-row',
 								'data-path': j.path ,
 							}, [
 								E('td', {
@@ -282,17 +226,13 @@ return baseclass.extend({
 								E('td', {
 										'class'     : 'td left'
 									},
-									(temp === undefined || temp === null) ? '-' : temp + ' °C'
+									this.tempNode(temp, tempHot, tempOverheat)
 								),
 								E('td', {
 										'class'     : 'td right',
 										'title'     : _('Hide'),
 									},
-									E('span', {
-										'class': 'temp-status-hide-item',
-										'title': _('Hide'),
-										'click': () => this.hideItem(j.path),
-									}, '&#935;'),
+									this.hideButton(j.path),
 								),
 							])
 						);
@@ -368,19 +308,12 @@ return baseclass.extend({
 						tempOverheat = this.tempOverheat;
 					};
 
-					let itemStyle = (temp >= tempOverheat) ? ' temp-status-overheat':
-						(temp >= tempHot) ? ' temp-status-hot' : '';
-
 					this.tempArea.append(
-						E('div', { 'class': 'temp-status-list-item' + itemStyle }, [
-							E('span', {
-								'class': 'temp-status-hide-item',
-								'title': _('Hide'),
-								'click': () => this.hideItem(j.path),
-							}, '&#935;'),
+						E('div', { 'class': 'temp-status-list-item' }, [
+							this.hideButton(j.path),
 							E('span', {
 								'class': 'temp-status-temp-value',
-							}, (temp === undefined || temp === null) ? '-' : temp + ' °C'),
+							}, this.tempNode(temp, tempHot, tempOverheat)),
 							E('span', {
 								'class': 'temp-status-sensor-name'
 							}, (tpointsString.length > 0) ?
@@ -459,15 +392,16 @@ return baseclass.extend({
 
 		return E('div', { 'class': 'cbi-section' }, [
 			E('div', { 'id': 'temp-status-buttons-wrapper' }, [
-				E('span', {
-					'class': 'temp-status-button',
-					'click': () => this.switchView(),
+				E('button', {
+					'class': 'btn cbi-button',
+					'click': ev => { ev.preventDefault(); this.switchView(); },
 				}, _('Switch view')),
-				E('span', {
+				' ',
+				E('button', {
 					'id'   : 'temp-status-unhide-all',
-					'class': 'temp-status-button',
+					'class': 'btn cbi-button',
 					'style': `display:${(this.hiddenItems.size > 0) ? 'inline-block' : 'none'}`,
-					'click': () => this.unhideAllItems(),
+					'click': ev => { ev.preventDefault(); this.unhideAllItems(); },
 				}, [
 					_('Show hidden sensors'),
 					' (',
