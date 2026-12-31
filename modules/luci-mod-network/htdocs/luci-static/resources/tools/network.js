@@ -82,7 +82,7 @@ function renderPhyDiagnostics(devname) {
 						E('th', { 'class': 'th' }, _('Result')),
 						E('th', { 'class': 'th' }, _('Fault distance'))
 					]),
-					...rows.map(r => E('tr', { 'class': 'tr' }, r.map(c => E('td', { 'class': 'td' }, c))))
+					...rows.map(r => E('tr', { 'class': 'tr' }, r.map((c, i) => E('td', { 'class': 'td', 'data-title': [ _('Pair'), _('Result'), _('Fault distance') ][i] }, c))))
 				])
 				: E('pre', {}, JSON.stringify(res.result, null, 2)));
 		}).finally(function() {
